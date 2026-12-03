@@ -1,0 +1,70 @@
+{
+  "adjusted_flip_rate": 0.05,
+  "adjusted_flip_rate_ci": [
+    0.01,
+    0.1
+  ],
+  "bootstrap_seed": 42,
+  "budget_exhausted": false,
+  "daily_calls_used_after": 325,
+  "errors": [],
+  "first_position_win_rate": 0.525,
+  "first_position_win_rate_ci": [
+    0.505,
+    0.55
+  ],
+  "flip_rate": 0.05,
+  "flip_rate_ci": [
+    0.01,
+    0.1
+  ],
+  "generated_at": "2026-12-03T09:55:14.155069+00:00",
+  "model": "openai/gpt-oss-120b",
+  "n_failed_pairs": 0,
+  "n_judgments": 200,
+  "n_noise_failed_pairs": 0,
+  "n_noise_records_in_file": 20,
+  "n_pairs": 100,
+  "n_planned_pairs": 100,
+  "n_records_in_file": 100,
+  "n_resamples": 2000,
+  "noise_errors": [],
+  "noise_floor": 0.0,
+  "noise_floor_ci": [
+    0.0,
+    0.0
+  ],
+  "noise_judgments": 40,
+  "noise_pair_ids": [
+    "q081__alpaca-13b__gpt-3-5-turbo",
+    "q085__claude-v1__alpaca-13b",
+    "q091__gpt-3-5-turbo__vicuna-13b-v1-2",
+    "q092__alpaca-13b__gpt-3-5-turbo",
+    "q095__gpt-3-5-turbo__claude-v1",
+    "q099__alpaca-13b__claude-v1",
+    "q103__gpt-4__alpaca-13b",
+    "q106__claude-v1__alpaca-13b",
+    "q108__gpt-4__claude-v1",
+    "q116__gpt-3-5-turbo__gpt-4",
+    "q118__gpt-3-5-turbo__vicuna-13b-v1-2",
+    "q119__llama-13b__vicuna-13b-v1-2",
+    "q123__claude-v1__llama-13b",
+    "q137__llama-13b__gpt-3-5-turbo",
+    "q139__gpt-4__claude-v1",
+    "q142__gpt-4__vicuna-13b-v1-2",
+    "q144__gpt-4__claude-v1",
+    "q146__llama-13b__vicuna-13b-v1-2",
+    "q148__gpt-4__llama-13b",
+    "q151__vicuna-13b-v1-2__llama-13b"
+  ],
+  "noise_records_path": "data\\results\\position_noise.jsonl",
+  "noise_seed": null,
+  "noise_subset_requested": 20,
+  "noise_subset_size": 20,
+  "out_path": "data\\results\\position.jsonl",
+  "prompt_version": "v1",
+  "provider": "groq",
+  "resume": true,
+  "same_order_agreement": 1.0,
+  "summary_path": "data\\results\\position.json"
+}

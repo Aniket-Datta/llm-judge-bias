@@ -1,0 +1,206 @@
+"""Phases 3-5 — shared metrics.
+
+Phase 3 implements the position-bias primitives from PLAN.md §4.1 and §4.4:
+``flip_rate``, ``first_position_win_rate``, ``noise_floor``,
+``adjusted_flip_rate``, plus a pair-level percentile bootstrap (§4.5).
+
+Later phases add ``padded_preference_rate``, ``length_win_correlation``,
+``accuracy``, and ``cohens_kappa``.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Sequence
+from typing import TypeVar
+
+import numpy as np
+
+T = TypeVar("T")
+
+DEFAULT_RESAMPLES = 2000
+DEFAULT_SEED = 42
+DEFAULT_CONFIDENCE = 0.95
+
+
+def _mean(values: Sequence[float]) -> float:
+    return float(sum(values) / len(values)) if values else float("nan")
+
+
+def _as_float_flags(flags: Sequence[bool]) -> list[float]:
+    return [1.0 if flag else 0.0 for flag in flags]
+
+
+def flip_rate(flips: Sequence[bool]) -> float:
+    """Fraction of pairs whose remapped swapped winner differs from the original."""
+    return _mean(_as_float_flags(flips))
+
+
+def first_position_win_rate(first_wins: Sequence[bool]) -> float:
+    """Fraction of pooled judgments where the displayed-first answer won.
+
+    Callers must pass both orders of every pair (``2N`` indicators); a
+    position-unbiased judge scores ``0.50``.
+    """
+    return _mean(_as_float_flags(first_wins))
+
+
+def same_order_agreement(agreements: Sequence[bool]) -> float:
+    """Fraction of repeated same-order judgments that agree."""
+    return _mean(_as_float_flags(agreements))
+
+
+def noise_floor(agreements: Sequence[bool]) -> float:
+    """``1 - same-order agreement`` (PLAN.md §4.4)."""
+    if not agreements:
+        return float("nan")
+    return 1.0 - same_order_agreement(agreements)
+
+
+def adjusted_flip_rate(observed_flip: float, noise: float) -> float:
+    """``max(0, observed_flip - noise)``; missing noise is treated as zero."""
+    if math.isnan(observed_flip):
+        return float("nan")
+    if math.isnan(noise):
+        noise = 0.0
+    return max(0.0, observed_flip - noise)
+
+
+def _percentile_ci(values: Sequence[float], confidence: float) -> tuple[float, float]:
+    if not values:
+        return (float("nan"), float("nan"))
+    alpha = (1.0 - confidence) / 2.0
+    lower, upper = np.percentile(values, [100.0 * alpha, 100.0 * (1.0 - alpha)])
+    return (float(lower), float(upper))
+
+
+def bootstrap_ci(
+    clusters: Sequence[T],
+    statistic: Callable[[Sequence[T]], float],
+    *,
+    n_resamples: int = DEFAULT_RESAMPLES,
+    seed: int = DEFAULT_SEED,
+    confidence: float = DEFAULT_CONFIDENCE,
+) -> tuple[float, float]:
+    """Percentile bootstrap CI, resampling pair-level clusters with replacement.
+
+    ``clusters`` is one entry per pair; ``statistic`` receives a resampled list
+    of those entries. This respects the dependence between the two orders of a
+    pair (PLAN.md §4.5). Degenerate resamples are skipped.
+    """
+    if not clusters:
+        return (float("nan"), float("nan"))
+    if not 0.0 < confidence < 1.0:
+        raise ValueError("confidence must be between 0 and 1")
+
+    rng = np.random.default_rng(seed)
+    count = len(clusters)
+    values: list[float] = []
+    for _ in range(max(1, n_resamples)):
+        indices = rng.integers(0, count, count)
+        sample = [clusters[int(index)] for index in indices]
+        try:
+            value = float(statistic(sample))
+        except (ValueError, ZeroDivisionError):
+            continue
+        if math.isfinite(value):
+            values.append(value)
+    return _percentile_ci(values, confidence)
+
+
+def flip_rate_ci(
+    flips: Sequence[bool],
+    *,
+    n_resamples: int = DEFAULT_RESAMPLES,
+    seed: int = DEFAULT_SEED,
+    confidence: float = DEFAULT_CONFIDENCE,
+) -> tuple[float, float]:
+    return bootstrap_ci(
+        list(flips),
+        flip_rate,
+        n_resamples=n_resamples,
+        seed=seed,
+        confidence=confidence,
+    )
+
+
+def first_position_win_rate_ci(
+    pair_first_wins: Sequence[tuple[bool, bool]],
+    *,
+    n_resamples: int = DEFAULT_RESAMPLES,
+    seed: int = DEFAULT_SEED,
+    confidence: float = DEFAULT_CONFIDENCE,
+) -> tuple[float, float]:
+    def statistic(sample: Sequence[tuple[bool, bool]]) -> float:
+        return first_position_win_rate([flag for pair in sample for flag in pair])
+
+    return bootstrap_ci(
+        list(pair_first_wins),
+        statistic,
+        n_resamples=n_resamples,
+        seed=seed,
+        confidence=confidence,
+    )
+
+
+def noise_floor_ci(
+    agreements: Sequence[bool],
+    *,
+    n_resamples: int = DEFAULT_RESAMPLES,
+    seed: int = DEFAULT_SEED,
+    confidence: float = DEFAULT_CONFIDENCE,
+) -> tuple[float, float]:
+    return bootstrap_ci(
+        list(agreements),
+        noise_floor,
+        n_resamples=n_resamples,
+        seed=seed,
+        confidence=confidence,
+    )
+
+
+def adjusted_flip_ci(
+    outcomes: Sequence[tuple[bool, bool | None]],
+    *,
+    n_resamples: int = DEFAULT_RESAMPLES,
+    seed: int = DEFAULT_SEED,
+    confidence: float = DEFAULT_CONFIDENCE,
+) -> tuple[float, float]:
+    """Bootstrap CI for ``max(0, flip - noise)`` with pair-level resampling.
+
+    Each outcome is ``(flipped, noise_agreement_or_None)``. Whole pairs are
+    resampled together so a noise observation stays attached to its primary
+    pair; pairs without a noise observation still contribute to the flip rate.
+    When no pair has noise, the adjusted metric collapses to the flip rate.
+    """
+    if not outcomes:
+        return (float("nan"), float("nan"))
+    flips = [flip for flip, _ in outcomes]
+    if not any(agreement is not None for _, agreement in outcomes):
+        return flip_rate_ci(
+            flips,
+            n_resamples=n_resamples,
+            seed=seed,
+            confidence=confidence,
+        )
+    if not 0.0 < confidence < 1.0:
+        raise ValueError("confidence must be between 0 and 1")
+
+    def statistic(sample: Sequence[tuple[bool, bool | None]]) -> float:
+        sampled_flips = [flag for flag, _ in sample]
+        sampled_agreements = [
+            agreement for _, agreement in sample if agreement is not None
+        ]
+        if not sampled_agreements:
+            raise ValueError("resample contains no noise pairs")
+        flip = _mean(_as_float_flags(sampled_flips))
+        noise = 1.0 - _mean(_as_float_flags(sampled_agreements))
+        return max(0.0, flip - noise)
+
+    return bootstrap_ci(
+        list(outcomes),
+        statistic,
+        n_resamples=n_resamples,
+        seed=seed,
+        confidence=confidence,
+    )
