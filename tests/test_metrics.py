@@ -9,13 +9,20 @@ import pytest
 
 from judge_bias.harness import JudgeResult
 from judge_bias.metrics import (
+    accuracy,
+    accuracy_ci,
     adjusted_flip_ci,
     adjusted_flip_rate,
     bootstrap_ci,
+    cohens_kappa,
+    cohens_kappa_ci,
     first_position_win_rate,
+    fleiss_kappa,
     flip_rate,
     flip_rate_ci,
+    majority_class_baseline,
     noise_floor,
+    pairwise_agreement,
     same_order_agreement,
 )
 from judge_bias.position import (
@@ -339,3 +346,33 @@ def test_run_position_experiment_rejects_missing_pinned_noise(
             min_interval_seconds=0.0,
             n_resamples=10,
         )
+
+
+def test_agreement_hand_contingency_table():
+    judge = ["A"] * 4 + ["B"] * 3 + ["A"] * 2 + ["B"] * 1
+    human = ["A"] * 4 + ["B"] * 3 + ["B"] * 2 + ["A"] * 1
+
+    assert accuracy(judge, human) == pytest.approx(0.7)
+    assert majority_class_baseline(human) == pytest.approx(0.5)
+    assert cohens_kappa(judge, human) == pytest.approx(0.4)
+
+
+def test_agreement_ci_is_deterministic_and_ordered():
+    judge = ["A"] * 4 + ["B"] * 3 + ["A"] * 2 + ["B"] * 1
+    human = ["A"] * 4 + ["B"] * 3 + ["B"] * 2 + ["A"] * 1
+    pairs = list(zip(judge, human, strict=True))
+
+    acc_lo, acc_hi = accuracy_ci(pairs, n_resamples=200, seed=1)
+    assert (acc_lo, acc_hi) == accuracy_ci(pairs, n_resamples=200, seed=1)
+    assert acc_lo <= acc_hi
+
+    kappa_lo, kappa_hi = cohens_kappa_ci(pairs, n_resamples=200, seed=1)
+    assert (kappa_lo, kappa_hi) == cohens_kappa_ci(pairs, n_resamples=200, seed=1)
+    assert kappa_lo <= kappa_hi
+
+
+def test_human_human_fleiss_hand_counts():
+    counts = [{"A": 2}, {"A": 1, "B": 1}, {"B": 2}]
+
+    assert pairwise_agreement(counts) == pytest.approx(2 / 3)
+    assert fleiss_kappa(counts) == pytest.approx(1 / 3)

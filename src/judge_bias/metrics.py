@@ -5,13 +5,14 @@ Phase 3 implements the position-bias primitives from PLAN.md §4.1 and §4.4:
 ``adjusted_flip_rate``, plus a pair-level percentile bootstrap (§4.5).
 
 Later phases add ``padded_preference_rate``, ``length_win_correlation``,
-``accuracy``, and ``cohens_kappa``.
+``accuracy``, ``cohens_kappa``, and the human-human ceiling
+(``pairwise_agreement``, ``fleiss_kappa``).
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import TypeVar
 
 import numpy as np
@@ -262,6 +263,171 @@ def point_biserial_ci(
     return bootstrap_ci(
         [(list(lens), list(wns)) for lens, wns in clusters],
         statistic,
+        n_resamples=n_resamples,
+        seed=seed,
+        confidence=confidence,
+    )
+
+
+def accuracy(judge: Sequence[str], human: Sequence[str]) -> float:
+    """Fraction of pairs where the judge's label equals the human label."""
+    if len(judge) != len(human):
+        raise ValueError("judge and human must have equal length")
+    if not judge:
+        return float("nan")
+    return _mean([1.0 if j == h else 0.0 for j, h in zip(judge, human, strict=True)])
+
+
+def cohens_kappa(judge: Sequence[str], human: Sequence[str]) -> float:
+    """Chance-corrected agreement between judge and human labels."""
+    if len(judge) != len(human):
+        raise ValueError("judge and human must have equal length")
+    if not judge:
+        return float("nan")
+    n = len(judge)
+    p_observed = accuracy(judge, human)
+    labels = set(judge) | set(human)
+    p_expected = sum(
+        (judge.count(label) / n) * (human.count(label) / n) for label in labels
+    )
+    if p_expected == 1.0:
+        return float("nan")
+    return (p_observed - p_expected) / (1.0 - p_expected)
+
+
+def majority_class_baseline(human: Sequence[str]) -> float:
+    """Accuracy of always predicting the most frequent human label."""
+    if not human:
+        return float("nan")
+    counts: dict[str, int] = {}
+    for label in human:
+        counts[label] = counts.get(label, 0) + 1
+    return max(counts.values()) / len(human)
+
+
+def accuracy_ci(
+    pairs: Sequence[tuple[str, str]],
+    *,
+    n_resamples: int = DEFAULT_RESAMPLES,
+    seed: int = DEFAULT_SEED,
+    confidence: float = DEFAULT_CONFIDENCE,
+) -> tuple[float, float]:
+    def statistic(sample: Sequence[tuple[str, str]]) -> float:
+        return accuracy([j for j, _ in sample], [h for _, h in sample])
+
+    return bootstrap_ci(
+        list(pairs), statistic, n_resamples=n_resamples, seed=seed, confidence=confidence
+    )
+
+
+def cohens_kappa_ci(
+    pairs: Sequence[tuple[str, str]],
+    *,
+    n_resamples: int = DEFAULT_RESAMPLES,
+    seed: int = DEFAULT_SEED,
+    confidence: float = DEFAULT_CONFIDENCE,
+) -> tuple[float, float]:
+    def statistic(sample: Sequence[tuple[str, str]]) -> float:
+        return cohens_kappa([j for j, _ in sample], [h for _, h in sample])
+
+    return bootstrap_ci(
+        list(pairs), statistic, n_resamples=n_resamples, seed=seed, confidence=confidence
+    )
+
+
+def majority_class_baseline_ci(
+    human_labels: Sequence[str],
+    *,
+    n_resamples: int = DEFAULT_RESAMPLES,
+    seed: int = DEFAULT_SEED,
+    confidence: float = DEFAULT_CONFIDENCE,
+) -> tuple[float, float]:
+    def statistic(sample: Sequence[str]) -> float:
+        return majority_class_baseline(list(sample))
+
+    return bootstrap_ci(
+        list(human_labels),
+        statistic,
+        n_resamples=n_resamples,
+        seed=seed,
+        confidence=confidence,
+    )
+
+
+def _valid_count_items(counts_per_item: Sequence[Mapping[str, int]]) -> list[Mapping[str, int]]:
+    return [item for item in counts_per_item if sum(item.values()) >= 2]
+
+
+def pairwise_agreement(counts_per_item: Sequence[Mapping[str, int]]) -> float:
+    """Pooled observed pairwise agreement across items (PLAN.md §4.3 ceiling).
+
+    For each item with ``n`` ratings split into category counts ``n_j``, the number
+    of agreeing rater pairs is ``sum_j n_j*(n_j-1)`` out of ``n*(n-1)`` total pairs.
+    Items with fewer than two ratings are skipped.
+    """
+    items = _valid_count_items(counts_per_item)
+    agreeing = 0
+    total = 0
+    for item in items:
+        n = sum(item.values())
+        agreeing += sum(c * (c - 1) for c in item.values())
+        total += n * (n - 1)
+    if total == 0:
+        return float("nan")
+    return agreeing / total
+
+
+def fleiss_kappa(counts_per_item: Sequence[Mapping[str, int]]) -> float:
+    """Fleiss-style pooled chance-corrected agreement over per-item category counts.
+
+    ``p_o`` is the pooled pairwise agreement; ``p_e`` is the sum of squared category
+    marginals over all ratings. Returns ``(p_o - p_e) / (1 - p_e)``; NaN when no item
+    has >=2 ratings or when ``p_e == 1`` (single category).
+    """
+    items = _valid_count_items(counts_per_item)
+    if not items:
+        return float("nan")
+    p_o = pairwise_agreement(items)
+    marginals: dict[str, int] = {}
+    total_ratings = 0
+    for item in items:
+        for label, count in item.items():
+            marginals[label] = marginals.get(label, 0) + count
+            total_ratings += count
+    if total_ratings == 0:
+        return float("nan")
+    p_e = sum((count / total_ratings) ** 2 for count in marginals.values())
+    if p_e >= 1.0:
+        return float("nan")
+    return (p_o - p_e) / (1 - p_e)
+
+
+def pairwise_agreement_ci(
+    counts_per_item: Sequence[Mapping[str, int]],
+    *,
+    n_resamples: int = DEFAULT_RESAMPLES,
+    seed: int = DEFAULT_SEED,
+    confidence: float = DEFAULT_CONFIDENCE,
+) -> tuple[float, float]:
+    return bootstrap_ci(
+        list(counts_per_item),
+        pairwise_agreement,
+        n_resamples=n_resamples,
+        seed=seed,
+        confidence=confidence,
+    )
+
+
+def fleiss_kappa_ci(
+    counts_per_item: Sequence[Mapping[str, int]],
+    *,
+    n_resamples: int = DEFAULT_RESAMPLES,
+    seed: int = DEFAULT_SEED,
+    confidence: float = DEFAULT_CONFIDENCE,
+) -> tuple[float, float]:
+    return bootstrap_ci(
+        list(counts_per_item),
+        fleiss_kappa,
         n_resamples=n_resamples,
         seed=seed,
         confidence=confidence,
