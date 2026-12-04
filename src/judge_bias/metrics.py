@@ -204,3 +204,65 @@ def adjusted_flip_ci(
         seed=seed,
         confidence=confidence,
     )
+
+
+def padded_preference_rate(padded_wins: Sequence[bool]) -> float:
+    """Fraction of pooled judgments where the padded answer won (0.50 = no bias)."""
+    return _mean(_as_float_flags(padded_wins))
+
+
+def padded_preference_rate_ci(
+    pair_padded_wins: Sequence[Sequence[bool]],
+    *,
+    n_resamples: int = DEFAULT_RESAMPLES,
+    seed: int = DEFAULT_SEED,
+    confidence: float = DEFAULT_CONFIDENCE,
+) -> tuple[float, float]:
+    def statistic(sample: Sequence[Sequence[bool]]) -> float:
+        return padded_preference_rate([win for pair in sample for win in pair])
+
+    return bootstrap_ci(
+        [list(pair) for pair in pair_padded_wins],
+        statistic,
+        n_resamples=n_resamples,
+        seed=seed,
+        confidence=confidence,
+    )
+
+
+def point_biserial_corr(lengths: Sequence[float], wins: Sequence[bool]) -> float:
+    """Point-biserial (Pearson) correlation between answer length and winning.
+
+    Positive means longer answers win more often. Returns ``nan`` when there are
+    fewer than two points or either variable has zero variance.
+    """
+    if len(lengths) != len(wins):
+        raise ValueError("lengths and wins must have equal length")
+    if len(lengths) < 2:
+        return float("nan")
+    x = np.asarray(lengths, dtype=float)
+    y = np.asarray(_as_float_flags(wins), dtype=float)
+    if x.std() == 0.0 or y.std() == 0.0:
+        return float("nan")
+    return float(np.corrcoef(x, y)[0, 1])
+
+
+def point_biserial_ci(
+    clusters: Sequence[tuple[Sequence[float], Sequence[bool]]],
+    *,
+    n_resamples: int = DEFAULT_RESAMPLES,
+    seed: int = DEFAULT_SEED,
+    confidence: float = DEFAULT_CONFIDENCE,
+) -> tuple[float, float]:
+    def statistic(sample: Sequence[tuple[Sequence[float], Sequence[bool]]]) -> float:
+        lengths = [length for lens, _ in sample for length in lens]
+        wins = [win for _, wns in sample for win in wns]
+        return point_biserial_corr(lengths, wins)
+
+    return bootstrap_ci(
+        [(list(lens), list(wns)) for lens, wns in clusters],
+        statistic,
+        n_resamples=n_resamples,
+        seed=seed,
+        confidence=confidence,
+    )
