@@ -1,0 +1,33 @@
+{
+  "bootstrap_seed": 42,
+  "budget_exhausted": false,
+  "daily_calls_used_after": 33,
+  "errors": [],
+  "generated_at": "2026-12-04T06:29:26.074086+00:00",
+  "judge_model": "openai/gpt-oss-120b",
+  "judge_prompt_version": "v1",
+  "judge_provider": "groq",
+  "length_win_correlation": -0.18675365591115367,
+  "length_win_correlation_ci": [
+    -0.2630499987599901,
+    -0.10706028184272033
+  ],
+  "mean_length_ratio": 2.4964878447496166,
+  "n_failed_pairs": 0,
+  "n_judgments": 100,
+  "n_pairs": 50,
+  "n_planned_pairs": 50,
+  "n_records_in_file": 50,
+  "n_resamples": 2000,
+  "out_path": "data\\results\\verbosity.jsonl",
+  "pad_prompt_version": "v1",
+  "padded_preference_rate": 0.28,
+  "padded_preference_rate_ci": [
+    0.2,
+    0.37
+  ],
+  "padder_model": "gemini-3.5-flash-lite",
+  "padder_provider": "gemini",
+  "resume": true,
+  "summary_path": "data\\results\\verbosity.json"
+}
