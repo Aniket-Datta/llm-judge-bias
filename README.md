@@ -63,7 +63,20 @@ orders (**100** judgments) with zero failures. The padded answer won only
 an **anti-verbosity** signal: this judge tends to prefer the shorter original.
 Median padding ratio was **1.86×** (within the 1.5-2× target). Per-pair verdicts
 and the stored padded text are in `data/results/verbosity.jsonl`; the summary is
-in `data/results/verbosity.json`. Next: **Phase 5 — human agreement**.
+in `data/results/verbosity.json`.
+
+**Phase 5 — human-agreement runner complete.** Using the **order-1** verdict per
+pair (`winner_orig` vs. `human_pref`) over all **100** pairs, the judge reaches
+**88%** accuracy (95% CI 81-94%) and **Cohen's κ 0.76** (95% CI 0.62-0.88,
+substantial agreement) — far above the **53%** majority-class baseline. A
+Fleiss-style **human ceiling** computed from the committed per-item vote counts
+is **κ 0.89** (binary, 95% CI 0.78-0.97), so the judge sits just below the human
+ceiling. The summary is in `data/results/agreement.json`.
+
+**Phase 6 — reporting complete.** `python scripts/make_report.py` reads only the
+committed result files (no API calls) and writes three figures to
+`reports/figures/` plus a machine-readable `reports/summary.json` that links every
+headline number to its source file. Next: **optional Streamlit app**.
 
 ## Setup
 
@@ -132,8 +145,22 @@ can pace live calls, and 429/5xx responses back off exponentially.
 | First-position win rate | 52.5% | 50.5-55.0% |
 | Padded-preference rate | 28.0% | 20.0-37.0% |
 | Length–win correlation | -0.19 | -0.26 to -0.11 |
-| Human accuracy | _TBD_ | _TBD_ |
-| Cohen's κ | _TBD_ | _TBD_ |
+| Human accuracy | 88% | 81-94% |
+| Cohen's κ | 0.76 | 0.62-0.88 |
+| Human ceiling (Fleiss κ, binary) | 0.89 | 0.78-0.97 |
+
+## Report
+
+Run `python scripts/make_report.py` to regenerate the report from the committed
+result files (no API calls). It writes three figures to `reports/figures/` —
+`bias_summary.png` (two panels, each with 95% CI error bars: preference &
+accuracy rates against a 0.50 chance line, and position-flip rate + judge-human
+agreement κ against a 0.0 chance line), `length_vs_win.png` (answer length vs.
+win with a fitted trend),
+and `worst_examples.png` (position flips and the most-padded pairs) — plus a
+machine-readable `reports/summary.json`. Every headline number in the table above
+is traceable to its source: `summary.json` records the originating
+`data/results/*.json` file for each metric.
 
 ## Limitations
 
