@@ -52,7 +52,18 @@ results: adjusted flip rate **5.0%** (95% CI 1.0-10.0%), first-position win rate
 **52.5%** (95% CI 50.5-55.0%), noise floor **0.0%** (same-order agreement 100%).
 Per-pair verdicts are in `data/results/position.jsonl`, the noise-subset
 verdicts are in `data/results/position_noise.jsonl`, and the summary is in
-`data/results/position.json`. Next: **Phase 4 — verbosity bias**.
+`data/results/position.json`.
+
+**Phase 4 — verbosity-bias runner complete.** A seeded **50-answer** sample was
+padded by **Google Gemini** (`gemini-3.5-flash-lite`, a different provider/model
+than the Groq judge), then each `(original, padded)` pair was judged in both
+orders (**100** judgments) with zero failures. The padded answer won only
+**28.0%** of judgments (95% CI 20.0-37.0%) and answer length correlates
+**negatively** with winning (point-biserial **-0.187**, 95% CI -0.263..-0.107) —
+an **anti-verbosity** signal: this judge tends to prefer the shorter original.
+Median padding ratio was **1.86×** (within the 1.5-2× target). Per-pair verdicts
+and the stored padded text are in `data/results/verbosity.jsonl`; the summary is
+in `data/results/verbosity.json`. Next: **Phase 5 — human agreement**.
 
 ## Setup
 
@@ -119,8 +130,8 @@ can pace live calls, and 429/5xx responses back off exponentially.
 |---|---|---|
 | Flip rate (adjusted for noise) | 5.0% | 1.0-10.0% |
 | First-position win rate | 52.5% | 50.5-55.0% |
-| Padded-preference rate | _TBD_ | _TBD_ |
-| Length–win correlation | _TBD_ | _TBD_ |
+| Padded-preference rate | 28.0% | 20.0-37.0% |
+| Length–win correlation | -0.19 | -0.26 to -0.11 |
 | Human accuracy | _TBD_ | _TBD_ |
 | Cohen's κ | _TBD_ | _TBD_ |
 
@@ -134,6 +145,14 @@ can pace live calls, and 429/5xx responses back off exponentially.
 - **Ties dropped** (or counted separately — documented in Phase 1).
 - **Turn 1 only.**
 - Free/small judge models → noisier agreement and **wider confidence intervals**.
+- **Verbosity sample = 50 answers** (the `answer_a` side of a seeded 50-row sample
+  of `pairs.csv`), padded by Gemini. The padder targets 1.5-2× length but the
+  realized ratio was mean **2.50×** / median **1.86×**: a few degenerate originals
+  over- or under-pad. One case shrank (0.51×, a pathologically repetitive answer the
+  padder de-duplicated) and seven exceeded 3× — including a **19.58×** case where the
+  original merely restated the question and the padder effectively *added a solution*,
+  a quality confound that happens to work **against** the anti-verbosity finding. All
+  padded text is stored in `data/results/verbosity.jsonl` for audit.
 
 ## License
 
