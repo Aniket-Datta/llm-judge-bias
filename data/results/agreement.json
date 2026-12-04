@@ -1,0 +1,62 @@
+{
+  "accuracy": 0.88,
+  "accuracy_ci": [
+    0.81,
+    0.94
+  ],
+  "bootstrap_seed": 42,
+  "cohens_kappa": 0.760287654814223,
+  "cohens_kappa_ci": [
+    0.6227164416203337,
+    0.8787878787878787
+  ],
+  "generated_at": "2026-12-04T07:01:21Z",
+  "human_human": {
+    "all_categories": {
+      "kappa": 0.7377003739078928,
+      "kappa_ci": [
+        0.6134246484977794,
+        0.8667905018510521
+      ],
+      "pairwise_agreement": 0.8625,
+      "pairwise_agreement_ci": [
+        0.793939393939394,
+        0.932897091722595
+      ]
+    },
+    "binary_drop_tie": {
+      "kappa": 0.8901387857930135,
+      "kappa_ci": [
+        0.7788574947030764,
+        0.9732799832843151
+      ],
+      "pairwise_agreement": 0.9452054794520548,
+      "pairwise_agreement_ci": [
+        0.8918918918918919,
+        0.9867571453468108
+      ]
+    },
+    "method": "Fleiss-style pooled chance-corrected agreement over committed per-item vote counts (pairs.csv votes_json); no stable annotator IDs in MT-Bench.",
+    "n_items": 100
+  },
+  "human_human_kappa": 0.8901387857930135,
+  "human_human_kappa_ci": [
+    0.7788574947030764,
+    0.9732799832843151
+  ],
+  "human_human_pairwise_agreement": 0.9452054794520548,
+  "judge_model": "openai/gpt-oss-120b",
+  "judge_prompt_version": "v1",
+  "judge_provider": "groq",
+  "majority_class_baseline": 0.53,
+  "majority_class_baseline_ci": [
+    0.5,
+    0.63
+  ],
+  "majority_class_label": "B",
+  "n_pairs": 100,
+  "n_records_in_file": 100,
+  "n_resamples": 2000,
+  "out_path": "data\\results\\agreement.json",
+  "source": "data\\results\\position.jsonl"
+}
