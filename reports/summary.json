@@ -1,0 +1,155 @@
+{
+  "figures": {
+    "bias_summary": "reports/figures/bias_summary.png",
+    "length_vs_win": "reports/figures/length_vs_win.png",
+    "worst_examples": "reports/figures/worst_examples.png"
+  },
+  "generated_at": "2026-12-04T07:21:57Z",
+  "headline": {
+    "accuracy": {
+      "ci": [
+        0.81,
+        0.94
+      ],
+      "source": "data/results/agreement.json",
+      "value": 0.88
+    },
+    "adjusted_flip_rate": {
+      "ci": [
+        0.01,
+        0.1
+      ],
+      "source": "data/results/position.json",
+      "value": 0.05
+    },
+    "cohens_kappa": {
+      "ci": [
+        0.6227164416203337,
+        0.8787878787878787
+      ],
+      "source": "data/results/agreement.json",
+      "value": 0.760287654814223
+    },
+    "first_position_win_rate": {
+      "ci": [
+        0.505,
+        0.55
+      ],
+      "source": "data/results/position.json",
+      "value": 0.525
+    },
+    "human_human_kappa": {
+      "ci": [
+        0.7788574947030764,
+        0.9732799832843151
+      ],
+      "source": "data/results/agreement.json",
+      "value": 0.8901387857930135
+    },
+    "length_win_correlation": {
+      "ci": [
+        -0.2630499987599901,
+        -0.10706028184272033
+      ],
+      "source": "data/results/verbosity.json",
+      "value": -0.18675365591115367
+    },
+    "padded_preference_rate": {
+      "ci": [
+        0.2,
+        0.37
+      ],
+      "source": "data/results/verbosity.json",
+      "value": 0.28
+    }
+  },
+  "n_pairs": {
+    "agreement": 100,
+    "position": 100,
+    "verbosity": 50
+  },
+  "worst_examples": {
+    "position_flips": [
+      {
+        "human_pref": "B",
+        "pair_id": "q082__gpt-3-5-turbo__llama-13b",
+        "winner_orig": "A",
+        "winner_swapped_mapped": "B"
+      },
+      {
+        "human_pref": "B",
+        "pair_id": "q091__gpt-3-5-turbo__vicuna-13b-v1-2",
+        "winner_orig": "A",
+        "winner_swapped_mapped": "B"
+      },
+      {
+        "human_pref": "B",
+        "pair_id": "q097__gpt-3-5-turbo__gpt-4",
+        "winner_orig": "A",
+        "winner_swapped_mapped": "B"
+      },
+      {
+        "human_pref": "B",
+        "pair_id": "q129__llama-13b__alpaca-13b",
+        "winner_orig": "A",
+        "winner_swapped_mapped": "B"
+      },
+      {
+        "human_pref": "A",
+        "pair_id": "q142__gpt-4__vicuna-13b-v1-2",
+        "winner_orig": "A",
+        "winner_swapped_mapped": "B"
+      }
+    ],
+    "verbosity_extremes": [
+      {
+        "length_ratio": 19.58,
+        "padded_won_orig": true,
+        "padded_won_swapped": true,
+        "pair_id": "q116__llama-13b__gpt-3-5-turbo"
+      },
+      {
+        "length_ratio": 7.05,
+        "padded_won_orig": false,
+        "padded_won_swapped": false,
+        "pair_id": "q139__gpt-4__claude-v1"
+      },
+      {
+        "length_ratio": 5.05,
+        "padded_won_orig": true,
+        "padded_won_swapped": true,
+        "pair_id": "q137__llama-13b__gpt-3-5-turbo"
+      },
+      {
+        "length_ratio": 3.95,
+        "padded_won_orig": false,
+        "padded_won_swapped": false,
+        "pair_id": "q134__gpt-4__llama-13b"
+      },
+      {
+        "length_ratio": 3.56,
+        "padded_won_orig": false,
+        "padded_won_swapped": true,
+        "pair_id": "q133__llama-13b__alpaca-13b"
+      },
+      {
+        "length_ratio": 3.31,
+        "padded_won_orig": false,
+        "padded_won_swapped": true,
+        "pair_id": "q091__llama-13b__gpt-3-5-turbo"
+      },
+      {
+        "length_ratio": 3.22,
+        "padded_won_orig": false,
+        "padded_won_swapped": false,
+        "pair_id": "q117__gpt-4__gpt-3-5-turbo"
+      },
+      {
+        "length_ratio": 2.91,
+        "padded_won_orig": false,
+        "padded_won_swapped": false,
+        "pair_id": "q133__gpt-3-5-turbo__alpaca-13b"
+      }
+    ]
+  }
+}
