@@ -1,0 +1,22 @@
+# Normalize all text files to LF so the content-hash judge cache stays valid
+# across platforms (Windows clones would otherwise checkout CRLF and miss cache).
+* text=auto eol=lf
+
+*.py    text eol=lf
+*.csv   text eol=lf
+*.json  text eol=lf
+*.jsonl text eol=lf
+*.md    text eol=lf
+*.txt   text eol=lf
+*.toml  text eol=lf
+*.cfg   text eol=lf
+*.ini   text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+Dockerfile text eol=lf
+.gitattributes text eol=lf
+.gitignore     text eol=lf
+.dockerignore  text eol=lf
+
+*.png     binary
+*.parquet binary
