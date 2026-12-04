@@ -43,6 +43,7 @@ _NON_RETRYABLE_STATUS = {400, 401, 403, 404, 422}
 DEFAULT_MAX_ATTEMPTS = 3
 DEFAULT_BACKOFF_SECONDS = 2.0
 DEFAULT_MAX_OUTPUT_TOKENS = 2048
+PAD_MAX_OUTPUT_TOKENS = 4096
 CORRECTIVE_NUDGE = (
     "Your previous reply was not valid JSON. Reply with exactly one JSON object: "
     '{"winner": "A"} or {"winner": "B"}. Do not include any other text.'
@@ -272,21 +273,28 @@ def _is_retryable(code: int | None) -> bool:
 
 
 def _call_groq(
-    messages: list[dict[str, str]], model: str, temperature: float, api_key: str
+    messages: list[dict[str, str]],
+    model: str,
+    temperature: float,
+    api_key: str,
+    *,
+    json_mode: bool = True,
+    max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
 ) -> str:
     try:
         from groq import Groq
     except ImportError as exc:  # pragma: no cover - dependency is declared
         raise ProviderError("groq package is not installed", retryable=False) from exc
+    extra = {"response_format": {"type": "json_object"}} if json_mode else {}
     try:
         client = Groq(api_key=api_key)
         response = client.chat.completions.create(
             model=model,
             messages=messages,
             temperature=temperature,
-            response_format={"type": "json_object"},
-            max_tokens=DEFAULT_MAX_OUTPUT_TOKENS,
+            max_tokens=max_output_tokens,
             timeout=60,
+            **extra,
         )
         content = response.choices[0].message.content
     except Exception as exc:
@@ -307,7 +315,13 @@ def _call_groq(
 
 
 def _call_gemini(
-    messages: list[dict[str, str]], model: str, temperature: float, api_key: str
+    messages: list[dict[str, str]],
+    model: str,
+    temperature: float,
+    api_key: str,
+    *,
+    json_mode: bool = True,
+    max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
 ) -> str:
     try:
         from google import genai
@@ -316,11 +330,16 @@ def _call_gemini(
         raise ProviderError("google-genai package is not installed", retryable=False) from exc
     system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
     user = "\n\n".join(m["content"] for m in messages if m["role"] == "user")
-    schema = {
-        "type": "object",
-        "properties": {"winner": {"type": "string", "enum": ["A", "B"]}},
-        "required": ["winner"],
-    }
+    json_config: dict[str, Any] = {}
+    if json_mode:
+        json_config = {
+            "response_mime_type": "application/json",
+            "response_schema": {
+                "type": "object",
+                "properties": {"winner": {"type": "string", "enum": ["A", "B"]}},
+                "required": ["winner"],
+            },
+        }
     try:
         client = genai.Client(api_key=api_key)
         response = client.models.generate_content(
@@ -329,9 +348,8 @@ def _call_gemini(
             config=types.GenerateContentConfig(
                 system_instruction=system or None,
                 temperature=temperature,
-                response_mime_type="application/json",
-                response_schema=schema,
-                max_output_tokens=DEFAULT_MAX_OUTPUT_TOKENS,
+                max_output_tokens=max_output_tokens,
+                **json_config,
             ),
         )
         content = response.text
@@ -344,17 +362,22 @@ def _call_gemini(
 
 
 def _call_ollama(
-    messages: list[dict[str, str]], model: str, temperature: float
+    messages: list[dict[str, str]],
+    model: str,
+    temperature: float,
+    *,
+    json_mode: bool = True,
+    max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
 ) -> str:
-    payload = json.dumps(
-        {
-            "model": model,
-            "messages": messages,
-            "stream": False,
-            "format": "json",
-            "options": {"temperature": temperature},
-        }
-    ).encode("utf-8")
+    body: dict[str, Any] = {
+        "model": model,
+        "messages": messages,
+        "stream": False,
+        "options": {"temperature": temperature, "num_predict": max_output_tokens},
+    }
+    if json_mode:
+        body["format"] = "json"
+    payload = json.dumps(body).encode("utf-8")
     request = urllib.request.Request(
         "http://localhost:11434/api/chat",
         data=payload,
@@ -382,13 +405,32 @@ def _call_provider(
     model: str,
     temperature: float,
     settings: Settings,
+    *,
+    json_mode: bool = True,
+    max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
 ) -> str:
     if provider == "groq":
-        return _call_groq(messages, model, temperature, settings.groq_api_key)
+        return _call_groq(
+            messages,
+            model,
+            temperature,
+            settings.groq_api_key,
+            json_mode=json_mode,
+            max_output_tokens=max_output_tokens,
+        )
     if provider == "gemini":
-        return _call_gemini(messages, model, temperature, settings.gemini_api_key)
+        return _call_gemini(
+            messages,
+            model,
+            temperature,
+            settings.gemini_api_key,
+            json_mode=json_mode,
+            max_output_tokens=max_output_tokens,
+        )
     if provider == "ollama":
-        return _call_ollama(messages, model, temperature)
+        return _call_ollama(
+            messages, model, temperature, json_mode=json_mode, max_output_tokens=max_output_tokens
+        )
     raise ProviderError(f"Unsupported provider: {provider!r}", retryable=False)
 
 
@@ -510,4 +552,120 @@ def judge_pair(
             cached=False,
         )
 
-    raise JudgeError(f"Judge call failed ({provider}/{model})") from last_error
+    raise JudgeError(f"Judge call failed ({provider}/{model}): {last_error}")
+
+
+@dataclass(frozen=True)
+class GenerateResult:
+    text: str
+    provider: str
+    model: str
+    cached: bool
+
+
+def _read_text_cache(key: str, cache_dir: Path | str) -> str | None:
+    path = cache_jsonl_path(cache_dir)
+    if not path.exists():
+        return None
+    found: str | None = None
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    payload = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(payload, dict):
+                    continue
+                text = payload.get("text")
+                if payload.get("key") == key and isinstance(text, str) and text:
+                    found = text
+    except OSError:
+        return None
+    return found
+
+
+def generate_text(
+    prompt: str,
+    *,
+    settings: Settings | None = None,
+    provider: str | None = None,
+    model: str | None = None,
+    temperature: float | None = None,
+    prompt_version: str = "v1",
+    cache_dir: Path | str = CACHE_DIR,
+    max_calls_per_day: int | None = None,
+    max_attempts: int = DEFAULT_MAX_ATTEMPTS,
+    backoff_seconds: float = DEFAULT_BACKOFF_SECONDS,
+    min_interval_seconds: float = 0.0,
+    force_refresh: bool = False,
+    cache_tag: str = "generate_text",
+) -> GenerateResult:
+    """Generate free-form text (no JSON forcing, no winner parse), cached by prompt."""
+    resolved = settings or get_settings()
+    provider = (provider or resolved.padder_provider).lower()
+    model = model or resolved.padder_model
+    temperature = float(0.0 if temperature is None else temperature)
+    max_calls = resolved.max_calls_per_day if max_calls_per_day is None else max_calls_per_day
+    max_attempts = max(1, max_attempts)
+
+    key = cache_key(
+        provider,
+        model,
+        temperature,
+        prompt_version,
+        prompt,
+        "",
+        "",
+        cache_tag=cache_tag,
+    )
+    if not force_refresh:
+        cached_text = _read_text_cache(key, cache_dir)
+        if cached_text is not None:
+            return GenerateResult(
+                text=cached_text, provider=provider, model=model, cached=True
+            )
+
+    messages = [{"role": "user", "content": prompt}]
+    last_error: Exception | None = None
+    attempt = 0
+    while attempt < max_attempts:
+        attempt += 1
+        if min_interval_seconds > 0:
+            time.sleep(min_interval_seconds)
+        try:
+            _consume_budget(cache_dir, max_calls)
+            text = _call_provider(
+                provider,
+                messages,
+                model,
+                float(temperature),
+                resolved,
+                json_mode=False,
+                max_output_tokens=PAD_MAX_OUTPUT_TOKENS,
+            )
+        except BudgetExceeded:
+            raise
+        except ProviderError as exc:
+            last_error = exc
+            if not exc.retryable or attempt >= max_attempts:
+                raise JudgeError(f"Padder call failed ({provider}/{model}): {exc}") from exc
+            time.sleep(backoff_seconds * (2 ** (attempt - 1)))
+            continue
+
+        metadata = {
+            "text": text,
+            "provider": provider,
+            "model": model,
+            "temperature": float(temperature),
+            "prompt_version": prompt_version,
+            "created_at": date.today().isoformat(),
+            "cache_tag": cache_tag,
+        }
+        _append_jsonl_cache(key, metadata, cache_dir)
+        return GenerateResult(text=text, provider=provider, model=model, cached=False)
+
+    raise JudgeError(f"Padder call failed ({provider}/{model}): {last_error}")
